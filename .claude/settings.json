@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(.env*)",
+      "Edit(.github/**)",
+      "Edit(.claude/**)",
+      "Edit(scripts/**)"
+    ]
+  }
+}

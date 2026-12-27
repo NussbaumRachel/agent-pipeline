@@ -1,0 +1,114 @@
+name: run-task
+run-name: ${{ inputs.task }}
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "TASK-NNN"
+        required: true
+concurrency:
+  group: pipeline
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      TASK: ${{ inputs.task }}
+      DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+    steps:
+      - name: Validate input
+        run: '[[ "$TASK" =~ ^TASK-[0-9]{3}$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: node scripts/check-spec.mjs
+
+      - name: Prepare branch
+        run: |
+          git config user.name "pipeline"
+          git config user.email "pipeline@users.noreply.github.com"
+          git switch -c "task/$TASK"
+          cp scripts/guard.mjs "$RUNNER_TEMP/guard.mjs"
+
+      - name: Write acceptance tests
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          claude -p "כתוב בדיקות קבלה למשימה tasks/$TASK.yaml" \
+            --agent test-writer --tools "Read,Write,Edit,Glob,Grep" \
+            --permission-mode acceptEdits --max-budget-usd 3
+          test -f "tests/acceptance/$TASK.test.ts"
+          git add tests/acceptance
+          git commit -m "test: $TASK acceptance tests"
+          echo "TESTS_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Tests must fail before implementation
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql
+          if npx vitest run "tests/acceptance/$TASK.test.ts"; then
+            echo "The new tests pass without any implementation"; exit 1
+          fi
+
+      - name: Implement (up to 3 attempts)
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          feedback=""
+          for attempt in 1 2 3; do
+            ANTHROPIC_API_KEY="$KEY" claude -p "ממש את המשימה tasks/$TASK.yaml. $feedback" \
+              --agent developer --tools "Read,Write,Edit,Glob,Grep" \
+              --permission-mode acceptEdits --max-budget-usd 5
+            node "$RUNNER_TEMP/guard.mjs" origin/main "$TESTS_SHA" "$TASK"
+            if (
+              unset KEY
+              npm install --ignore-scripts &&
+              psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql &&
+              npx tsc --noEmit &&
+              npx vitest run
+            ) > "$RUNNER_TEMP/verify.log" 2>&1; then
+              node "$RUNNER_TEMP/guard.mjs" origin/main "$TESTS_SHA" "$TASK"
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/verify.log"
+            feedback="הניסיון הקודם נכשל. זה פלט הבדיקות:
+          $(tail -n 80 "$RUNNER_TEMP/verify.log")"
+          done
+          exit 1
+
+      - name: Open PR with auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+        run: |
+          node scripts/set-done.mjs "$TASK"
+          git add -A
+          git -c core.hooksPath=/dev/null commit -m "feat: $TASK"
+          git -c core.hooksPath=/dev/null push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/task/$TASK"
+          gh pr create --base main --head "task/$TASK" --title "$TASK" --body "Automated implementation of $TASK"
+          gh pr merge "task/$TASK" --auto --squash --delete-branch
+
+      - name: Mark as blocked
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+        run: |
+          gh label create blocked --force
+          gh issue create --label blocked --title "blocked: $TASK" \
+            --body "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh workflow run schedule-next.yml

@@ -1,0 +1,38 @@
+name: review
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  review:
+    if: startsWith(github.head_ref, 'task/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HEAD_REF: ${{ github.head_ref }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: npm install -g @anthropic-ai/claude-code
+      - name: Review
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          git diff "origin/${{ github.base_ref }}...HEAD" -- . ':!package-lock.json' > review.diff
+          claude -p "סקור את המשימה ${HEAD_REF#task/}" \
+            --agent reviewer --tools "Read,Glob,Grep" --max-budget-usd 3 --output-format json \
+            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["PASS","BLOCK"]},"findings":{"type":"array","items":{"type":"string"}}},"required":["verdict","findings"],"additionalProperties":false}' \
+            > result.json
+          jq '.structured_output' result.json | tee verdict.json
+          jq -e '.verdict == "PASS"' verdict.json
+      - name: Mark as blocked
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+        run: |
+          gh pr comment "$PR" --body "$(cat verdict.json 2>/dev/null || echo 'Review did not complete')"
+          gh label create blocked --force
+          gh issue create --label blocked --title "blocked: ${HEAD_REF#task/}" --body "Review failed on PR $PR"
+          gh workflow run schedule-next.yml

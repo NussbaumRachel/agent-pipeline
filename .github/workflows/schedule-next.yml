@@ -1,0 +1,35 @@
+name: schedule-next
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: scheduler
+permissions:
+  contents: read
+jobs:
+  next:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node scripts/check-spec.mjs
+      - name: Start the next task
+        env:
+          GH_TOKEN: ${{ secrets.PIPELINE_TOKEN }}
+        run: |
+          BLOCKED=$(gh issue list --label blocked --state open --json title --jq '.[].title | sub("blocked: "; "")')
+          IN_FLIGHT=$(
+            gh pr list --state open --json headRefName,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .headRefName | select(startswith("task/")) | sub("task/"; "")'
+            gh run list --workflow run-task.yml --json status,displayTitle --jq '.[] | select(.status != "completed") | .displayTitle'
+          )
+          export BLOCKED IN_FLIGHT
+          next=$(node scripts/next-task.mjs)
+          if [ -n "$next" ]; then gh workflow run run-task.yml -f task="$next"; else echo "Nothing to start"; fi

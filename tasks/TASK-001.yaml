@@ -1,0 +1,8 @@
+id: TASK-001
+requirement: REQ-001
+title: הוספת לקוח חדש
+depends_on: []
+acceptance:
+  - שמירת לקוח עם שם וטלפון מצליחה
+  - טלפון כפול מחזיר שגיאה ברורה
+status: pending

@@ -1,0 +1,8 @@
+.env*
+node_modules/
+.next/
+review.diff
+result.json
+verdict.json
+next-env.d.ts
+*.tsbuildinfo
