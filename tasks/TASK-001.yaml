@@ -5,4 +5,4 @@ depends_on: []
 acceptance:
   - שמירת לקוח עם שם וטלפון מצליחה
   - טלפון כפול מחזיר שגיאה ברורה
-status: pending
+status: done
