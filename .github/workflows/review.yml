@@ -18,7 +18,7 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code
       - name: Review
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           git diff "origin/${{ github.base_ref }}...HEAD" -- . ':!package-lock.json' > review.diff
           claude -p "סקור את המשימה ${HEAD_REF#task/}" \

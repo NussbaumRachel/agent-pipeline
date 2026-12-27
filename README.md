@@ -6,7 +6,7 @@
 
 1. להעתיק את התיקייה, להריץ `git init` ולדחוף למאגר GitHub. ענף ראשי: `main`.
 2. Settings ← Secrets and variables ← Actions:
-   - `ANTHROPIC_API_KEY`: מפתח API. השימוש בתשלום.
+   - `CLAUDE_CODE_OAUTH_TOKEN`: טוקן מהפקודה `claude setup-token` (מנוי בתשלום). ההרצות צורכות ממכסת המנוי.
    - `PIPELINE_TOKEN`: fine-grained token למאגר הזה בלבד, עם כתיבה ל-Contents, Pull requests, Issues ו-Actions.
 3. Settings ← General: להפעיל Allow auto-merge.
 4. להגן על `main`: חובה PR, ובדיקות חובה `verify` ו-`review`.
@@ -28,5 +28,5 @@
 
 - בדיקות הקבלה בודקות לוגיקה ומסד נתונים, לא מסכים בדפדפן.
 - קוד שהסוכן כתב רץ ב-runner באותו job שבו נמצאים המפתחות. `guard.mjs` מגן על הקבצים, לא על הסודות.
-  לכן: מפתח API ייעודי עם תקרת הוצאה, token למאגר אחד, ובלי שום סוד של ייצור.
+  לכן: טוקן שמבטלים מיד בחשד לדליפה, token למאגר אחד, ובלי שום סוד של ייצור.
 - אין פריסה לייצור, פורטל או התראות ללקוח.

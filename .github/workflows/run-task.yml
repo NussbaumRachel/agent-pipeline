@@ -49,7 +49,7 @@ jobs:
 
       - name: Write acceptance tests
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           claude -p "כתוב בדיקות קבלה למשימה tasks/$TASK.yaml" \
             --agent test-writer --tools "Read,Write,Edit,Glob,Grep" \
@@ -68,11 +68,11 @@ jobs:
 
       - name: Implement (up to 3 attempts)
         env:
-          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           feedback=""
           for attempt in 1 2 3; do
-            ANTHROPIC_API_KEY="$KEY" claude -p "ממש את המשימה tasks/$TASK.yaml. $feedback" \
+            CLAUDE_CODE_OAUTH_TOKEN="$KEY" claude -p "ממש את המשימה tasks/$TASK.yaml. $feedback" \
               --agent developer --tools "Read,Write,Edit,Glob,Grep" \
               --permission-mode acceptEdits --max-budget-usd 5
             node "$RUNNER_TEMP/guard.mjs" origin/main "$TESTS_SHA" "$TASK"
